@@ -4,14 +4,6 @@ import { searchingAlgorithms } from '../data/algorithms';
 import { AlgorithmInfo, SearchStep } from '../types';
 import { RotateCcw, Shuffle, Info, ChevronDown, Search, Target, SkipBack, SkipForward, List, Gauge, Code, Layers, GitBranch, Edit3 } from 'lucide-react';
 
-const SPEED_OPTIONS = [
-  { label: '🐢 Slow', value: 600 },
-  { label: '🚶 Normal', value: 300 },
-  { label: '⚡ Fast', value: 150 },
-  { label: '🚀 Very Fast', value: 50 },
-  { label: '⚡ Instant', value: 10 },
-];
-
 function generateArray(size: number): number[] {
   return Array.from({ length: size }, () => Math.floor(Math.random() * 99) + 1);
 }
@@ -269,6 +261,25 @@ export default function SearchingViz() {
     let comp = 0;
 
     while (lo <= hi && target >= array[lo] && target <= array[hi] && !stopRef.current) {
+      // Prevent division by zero when all values in current range are equal.
+      if (array[hi] === array[lo]) {
+        setCurrent(lo);
+        setComparisons(++comp);
+        addStep('compare', [lo], `Checking index ${lo}: ${array[lo]}`, array);
+        await sleep();
+        setChecked(prev => [...prev, lo]);
+
+        if (array[lo] === target) {
+          setFound(lo);
+          addStep('found', [lo], `Found ${target} at index ${lo}!`, array);
+          setResult(`Found at index ${lo} after ${comp} comparisons`);
+        } else {
+          addStep('not-found', [], `${target} not found in array`, array);
+          setResult('Not found');
+        }
+        return;
+      }
+
       const pos = lo + Math.floor(((target - array[lo]) * (hi - lo)) / (array[hi] - array[lo]));
       setRange([lo, hi]);
       addStep('range-update', [lo, hi], `Estimated position: ${pos}`, array);
@@ -397,386 +408,150 @@ export default function SearchingViz() {
     setIsRunning(false);
   }, [selectedAlgo, runLinearSearch, runBinarySearch, runJumpSearch, runInterpolationSearch, runExponentialSearch, runTernarySearch, resetState]);
 
-  const getCellColor = (idx: number) => {
-    if (found === idx) return 'bg-neon-green border-neon-green text-bg-primary scale-110 z-10';
-    if (current === idx) return 'bg-neon-yellow border-neon-yellow text-bg-primary scale-110 z-10';
-    if (checked.includes(idx)) return 'bg-neon-cyan/40 border-neon-cyan/60';
-    if (range[0] <= idx && idx <= range[1]) return 'bg-neon-purple/30 border-neon-purple/50';
-    return 'bg-bg-secondary border-border-color hover:border-neon-cyan/50';
+    const getCellClass = (idx: number) => {
+    if (found === idx) return 'found';
+    if (current === idx) return 'current';
+    if (checked.includes(idx)) return 'checked';
+    if (range[0] !== null && range[1] !== null && idx >= range[0] && idx <= range[1]) return 'in-range';
+    return 'default';
   };
 
-  const getStepColor = (type: string) => {
-    switch(type) {
-      case 'compare': return 'border-neon-yellow bg-neon-yellow/10';
-      case 'found': return 'border-neon-green bg-neon-green/10';
-      case 'not-found': return 'border-neon-red bg-neon-red/10';
-      case 'range-update': return 'border-neon-purple bg-neon-purple/10';
-      default: return 'border-gray-600 bg-gray-800/50';
+  const handleNextStep = async () => {
+    if (!isStepMode || steps.length === 0) {
+      // Auto-generate if not available
+      if (selectedAlgo.id === 'linear') {
+         runLinearSearch();
+      } else {
+         runBinarySearch();
+      }
+    } else {
+      nextStep();
     }
   };
-
-  return (
-    <div className="h-full flex gap-4">
-      {/* Left Column - Controls */}
-      <div className="w-72 flex-shrink-0 flex flex-col gap-4 overflow-visible">
-        {/* Algorithm Selection */}
-        <div className="glass-card rounded-2xl p-4 overflow-visible relative z-20">
-          <h3 className="text-sm font-semibold text-text-secondary mb-3 flex items-center gap-2">
-            <Code size={16} className="text-neon-cyan" />
-            Algorithm
-          </h3>
-          <div className="relative isolate overflow-visible">
-            <button
-              onClick={() => setShowAlgoDropdown(!showAlgoDropdown)}
-              disabled={isRunning}
-              className="w-full flex items-center justify-between px-4 py-3 bg-bg-secondary rounded-xl text-text-primary hover:bg-bg-card-hover transition-colors disabled:opacity-50"
-            >
-              <span className="font-medium">{selectedAlgo.name}</span>
-              <ChevronDown size={18} className={`transition-transform ${showAlgoDropdown ? 'rotate-180' : ''}`} />
-            </button>
-            <AnimatePresence>
-              {showAlgoDropdown && (
-                <motion.div
-                  initial={{ opacity: 0, y: -10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  className="absolute top-full left-0 right-0 mt-2 bg-bg-card border border-border-color rounded-xl overflow-hidden z-[100] max-h-80 overflow-y-auto shadow-2xl shadow-black/50"
-                >
-                  {searchingAlgorithms.map((algo) => (
-                    <button
-                      key={algo.id}
-                      onClick={() => { setSelectedAlgo(algo); setShowAlgoDropdown(false); }}
-                      className={`w-full px-4 py-3 text-left hover:bg-bg-secondary transition-colors ${
-                        selectedAlgo.id === algo.id ? 'bg-neon-cyan/10 text-neon-cyan' : 'text-text-primary'
-                      }`}
-                    >
-                      <div className="font-medium">{algo.name}</div>
-                      <div className="text-xs text-text-muted">Time: {algo.timeComplexity.average}</div>
-                    </button>
-                  ))}
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-        </div>
-
-        {/* Array Controls */}
-        <div className="glass-card rounded-2xl p-4">
-          <h3 className="text-sm font-semibold text-text-secondary mb-3 flex items-center gap-2">
-            <Layers size={16} className="text-neon-purple" />
-            Array Settings
-          </h3>
-          
-          <button
-            onClick={handleNewArray}
-            disabled={isRunning}
-            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-bg-secondary rounded-xl text-text-primary hover:bg-bg-card-hover transition-colors disabled:opacity-50"
-          >
-            <Shuffle size={16} />
-            Generate New Array
-          </button>
-
-          <button
-            onClick={() => setShowCustomInput(!showCustomInput)}
-            className="w-full mt-2 flex items-center justify-center gap-2 px-4 py-2.5 bg-bg-secondary rounded-xl text-text-primary hover:bg-bg-card-hover transition-colors"
-          >
-            <Edit3 size={16} />
-            Custom Array
-          </button>
-
-          {showCustomInput && (
-            <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              className="mt-3"
-            >
-              <input
-                type="text"
-                value={customInput}
-                onChange={(e) => setCustomInput(e.target.value)}
-                placeholder="e.g., 10, 20, 30, 40, 50"
-                className="w-full px-4 py-2.5 bg-bg-secondary rounded-xl text-text-primary placeholder-text-muted border border-border-color focus:border-neon-cyan outline-none"
-              />
-              <button
-                onClick={handleCustomArray}
-                disabled={isRunning}
-                className="w-full mt-2 px-4 py-2 bg-neon-cyan text-bg-primary rounded-xl font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+return (
+    <>
+      <aside className="sidebar stagger-2">
+        <div className="sidebar-section">
+          <div className="section-title mono"><span>//</span> Algorithms</div>
+          <ul className="algo-list mono">
+            {searchingAlgorithms.map((algo) => (
+              <li 
+                key={algo.id}
+                className={`algo-item ${selectedAlgo.id === algo.id ? 'active' : ''}`}
+                onClick={() => !isRunning && setSelectedAlgo(algo)}
               >
-                Apply Array
-              </button>
-            </motion.div>
-          )}
-
-          {needsSorted && (
-            <div className="mt-3 px-3 py-2 bg-neon-cyan/10 border border-neon-cyan/30 rounded-lg">
-              <p className="text-xs text-neon-cyan">✓ Array will be auto-sorted</p>
-            </div>
-          )}
+                {algo.name.replace(' Search', '')} <span className="algo-tag">{algo.timeComplexity.average}</span>
+              </li>
+            ))}
+          </ul>
         </div>
+      </aside>
 
-        {/* Target Value */}
-        <div className="glass-card rounded-2xl p-4">
-          <h3 className="text-sm font-semibold text-text-secondary mb-3 flex items-center gap-2">
-            <Target size={16} className="text-neon-pink" />
-            Target Value
-          </h3>
-          <div className="flex gap-2">
-            <input
-              type="number"
-              value={targetInput}
-              onChange={(e) => handleTargetChange(e.target.value)}
-              className="flex-1 px-4 py-3 bg-bg-secondary rounded-xl text-text-primary border border-border-color focus:border-neon-pink outline-none text-center font-mono text-lg"
-            />
+      <main className="canvas-area stagger-3">
+        <div className="canvas-bg"></div>
+        <div className="canvas-header">
+          <div>
+            <div className="canvas-title space">{selectedAlgo.name.replace(' Search', '')} <span className="text-amber">Search</span></div>
+            <div className="canvas-subtitle mono"><span>//</span> {selectedAlgo.name} Visualization.</div>
           </div>
-          <p className="text-xs text-text-muted mt-2 text-center">
-            Searching for: <span className="text-neon-pink font-mono font-bold">{target}</span>
-          </p>
-        </div>
-
-        {/* Navigation Controls */}
-        <div className="glass-card rounded-2xl p-4">
-          <h3 className="text-sm font-semibold text-text-secondary mb-3 flex items-center gap-2">
-            <GitBranch size={16} className="text-neon-green" />
-            Navigation
-          </h3>
-          
-          <button
-            onClick={() => resetState()}
-            className="w-full flex items-center justify-center gap-1.5 px-3 py-2 bg-bg-secondary rounded-xl text-text-primary hover:bg-bg-card-hover transition-colors text-sm mb-3"
-          >
-            <RotateCcw size={14} />
-            Reset
-          </button>
-
-          {isStepMode && steps.length > 0 && (
-            <div className="flex gap-2 mb-3">
-              <button
-                onClick={prevStep}
-                disabled={currentStepIndex <= -1}
-                className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 bg-bg-secondary rounded-xl text-text-primary hover:bg-bg-card-hover transition-colors disabled:opacity-30"
-              >
-                <SkipBack size={18} />
-                Prev
-              </button>
-              <button
-                onClick={nextStep}
-                disabled={currentStepIndex >= steps.length - 1}
-                className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 bg-neon-cyan text-bg-primary rounded-xl hover:opacity-90 transition-opacity disabled:opacity-30"
-              >
-                Next
-                <SkipForward size={18} />
-              </button>
+          <div className="metadata-blocks mono">
+            <div className="meta-block">
+              <div className="meta-label">Comparisons</div>
+              <div className="meta-value">{comparisons}</div>
             </div>
-          )}
-
-          {!isStepMode && (
-            <button
-              onClick={startSearch}
-              disabled={isRunning}
-              className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl font-semibold transition-all disabled:opacity-50 bg-gradient-to-r from-neon-cyan to-neon-blue text-white hover:opacity-90"
-            >
-              <Search size={18} />
-              Start Search
-            </button>
-          )}
-        </div>
-
-        {/* Algorithm Info */}
-        <div className="glass-card rounded-2xl p-4">
-          <h3 className="text-sm font-semibold text-text-secondary mb-3 flex items-center gap-2">
-            <Info size={16} className="text-neon-yellow" />
-            Complexity
-          </h3>
-          <div className="space-y-2 text-sm">
-            <div className="flex justify-between">
-              <span className="text-text-muted">Time</span>
-              <span className="font-mono text-neon-cyan">{selectedAlgo.timeComplexity.average}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-text-muted">Space</span>
-              <span className="font-mono text-neon-purple">{selectedAlgo.spaceComplexity}</span>
+            <div className="meta-block">
+              <div className="meta-label text-amber">Checked</div>
+              <div className="meta-value text-amber">{checked.length}</div>
             </div>
           </div>
-          <p className="text-xs text-text-muted mt-3">{selectedAlgo.description}</p>
         </div>
-      </div>
-
-      {/* Middle Column - Visualization */}
-      <div className="flex-1 flex flex-col gap-4">
-        {/* Stats Bar */}
-        <div className="flex gap-4">
-          <div className="glass-card rounded-xl px-6 py-3 flex-1">
-            <div className="text-xs text-text-muted">Comparisons</div>
-            <div className="text-2xl font-bold text-neon-yellow font-mono">{comparisons}</div>
-          </div>
-          <div className="glass-card rounded-xl px-6 py-3 flex-1">
-            <div className="text-xs text-text-muted">Array Size</div>
-            <div className="text-2xl font-bold text-neon-cyan font-mono">{array.length}</div>
-          </div>
-          <div className="glass-card rounded-xl px-6 py-3 flex-1">
-            <div className="text-xs text-text-muted">Checked</div>
-            <div className="text-2xl font-bold text-neon-purple font-mono">{checked.length}</div>
-          </div>
-          {steps.length > 0 && (
-            <div className="glass-card rounded-xl px-6 py-3 flex-1">
-              <div className="text-xs text-text-muted">Step</div>
-              <div className="text-2xl font-bold text-neon-pink font-mono">
-                {currentStepIndex + 1} / {steps.length}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Result */}
+        
         {result && (
-          <motion.div
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className={`text-center py-4 rounded-xl font-semibold text-lg ${
-              found >= 0 ? 'bg-neon-green/20 border border-neon-green/50 text-neon-green' : 'bg-neon-red/20 border border-neon-red/50 text-neon-red'
-            }`}
-          >
+          <div className="mx-6 mt-4 p-4 border text-center font-mono font-bold uppercase text-sm border-accent-warm text-accent-warm bg-accent-warm-dim">
             {result}
-          </motion.div>
+          </div>
         )}
 
-        {/* Visualization Area */}
-        <div className="flex-1 glass-card rounded-2xl p-6">
-          <div className="flex flex-wrap gap-2 justify-center items-center">
-            {array.map((value, idx) => (
-              <motion.div
-                key={idx}
-                className={`w-12 h-12 flex items-center justify-center rounded-lg border-2 font-mono font-bold text-sm transition-all duration-200 ${getCellColor(idx)}`}
-                initial={{ opacity: 0, scale: 0.8 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ delay: idx * 0.02 }}
-              >
-                {value}
-              </motion.div>
-            ))}
-          </div>
-          
-          {/* Index labels */}
-          <div className="flex flex-wrap gap-2 justify-center items-center mt-4">
-            {array.map((_, idx) => (
-              <div key={idx} className="w-12 text-center text-xs text-text-muted font-mono">
-                [{idx}]
-              </div>
-            ))}
-          </div>
+        <div className="visualization-container" style={{ flexWrap: 'wrap', gap: '8px', padding: '48px 24px', alignItems: 'center' }}>
+          {array.map((value, idx) => (
+            <div
+              key={idx}
+              className={`search-cell ${getCellClass(idx)}`}
+            >
+              {value}
+            </div>
+          ))}
         </div>
+      </main>
 
-        {/* Legend */}
-        <div className="flex justify-center gap-6 py-2 flex-wrap">
-          <div className="flex items-center gap-2">
-            <div className="w-6 h-6 bg-bg-secondary border border-border-color rounded" />
-            <span className="text-sm text-text-muted">Unchecked</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="w-6 h-6 bg-neon-purple/30 border border-neon-purple/50 rounded" />
-            <span className="text-sm text-text-muted">In Range</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="w-6 h-6 bg-neon-cyan/40 border border-neon-cyan/60 rounded" />
-            <span className="text-sm text-text-muted">Checked</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="w-6 h-6 bg-neon-yellow rounded" />
-            <span className="text-sm text-text-muted">Current</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="w-6 h-6 bg-neon-green rounded" />
-            <span className="text-sm text-text-muted">Found</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Right Column - Speed Control & Steps */}
-      <div className="w-80 flex-shrink-0 flex flex-col gap-4">
-        {/* Speed Control */}
-        <div className="glass-card rounded-2xl p-4">
-          <h3 className="text-sm font-semibold text-text-secondary mb-3 flex items-center gap-2">
-            <Gauge size={16} className="text-neon-orange" />
-            Animation Speed
-          </h3>
-          <div className="space-y-2">
-            {SPEED_OPTIONS.map((opt) => (
-              <button
-                key={opt.value}
-                onClick={() => setSpeed(opt.value)}
-                className={`w-full flex items-center justify-between px-4 py-3 rounded-xl transition-all ${
-                  speed === opt.value
-                    ? 'bg-neon-orange/20 border border-neon-orange text-neon-orange'
-                    : 'bg-bg-secondary text-text-muted hover:text-text-primary'
-                }`}
-              >
-                <span className="font-medium">{opt.label}</span>
-                <span className="font-mono text-xs">{opt.value}ms</span>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Step History */}
-        <div className="glass-card rounded-2xl p-4 flex-1 flex flex-col min-h-0">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="text-sm font-semibold text-text-secondary flex items-center gap-2">
-              <List size={16} className="text-neon-purple" />
-              Step History
-            </h3>
-            {steps.length > 0 && (
-              <span className="text-xs text-text-muted">{steps.length} steps</span>
+      <nav className="controls stagger-4">
+        <div className="control-btns">
+          <button className="ctrl-btn" onClick={() => { resetState(); setArray(generateArray(array.length, selectedAlgo.id === 'binary')); }}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+          </button>
+          <button className="ctrl-btn" onClick={prevStep} disabled={currentStepIndex <= -1}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square"><path d="m15 18-6-6 6-6"/></svg>
+          </button>
+          <button className="ctrl-btn primary" onClick={startSearch}>
+            {isRunning ? (
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinecap="square"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+            ) : (
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinecap="square"><polygon points="5 3 19 12 5 21 5 3"/></svg>
             )}
-          </div>
-          
-          {steps.length > 0 ? (
-            <div className="flex-1 overflow-y-auto space-y-2 pr-2">
-              {steps.map((step, idx) => (
-                <motion.div
-                  key={idx}
-                  onClick={() => goToStep(idx)}
-                  className={`p-3 rounded-lg border cursor-pointer transition-all ${
-                    idx === currentStepIndex
-                      ? getStepColor(step.type) + ' scale-102 shadow-lg'
-                      : 'border-border-color bg-bg-secondary hover:bg-bg-card-hover'
-                  }`}
-                  initial={{ opacity: 0, x: 20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: idx * 0.01 }}
-                >
-                  <div className="flex items-center justify-between mb-1">
-                    <span className={`text-xs font-bold uppercase ${
-                      idx === currentStepIndex ? 'text-white' : 'text-text-muted'
-                    }`}>
-                      Step {idx + 1}
-                    </span>
-                    <span className={`text-xs px-2 py-0.5 rounded ${
-                      step.type === 'compare' ? 'bg-neon-yellow/20 text-neon-yellow' :
-                      step.type === 'found' ? 'bg-neon-green/20 text-neon-green' :
-                      step.type === 'not-found' ? 'bg-neon-red/20 text-neon-red' :
-                      'bg-neon-purple/20 text-neon-purple'
-                    }`}>
-                      {step.type}
-                    </span>
-                  </div>
-                  <p className={`text-sm ${idx === currentStepIndex ? 'text-white' : 'text-text-primary'}`}>
-                    {step.description}
-                  </p>
-                </motion.div>
-              ))}
-            </div>
-          ) : (
-            <div className="flex-1 flex items-center justify-center text-center">
-              <div>
-                <Search size={48} className="mx-auto mb-3 text-text-muted opacity-30" />
-                <p className="text-text-muted text-sm">
-                  Click "Start Search" to see the search process step-by-step
-                </p>
-              </div>
-            </div>
-          )}
+          </button>
+          <button className="ctrl-btn" onClick={handleNextStep} disabled={isRunning}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square"><path d="m9 18 6-6-6-6"/></svg>
+          </button>
         </div>
-      </div>
-    </div>
+        
+        <div className="sliders mono">
+          <div className="slider-row">
+            <span>Array Size</span>
+            <input type="range" min="5" max="100" value={array.length} onChange={(e) => setArray(generateArray(parseInt(e.target.value), selectedAlgo.id === 'binary'))} />
+            <span>{array.length}</span>
+          </div>
+          <div className="slider-row">
+            <span>Speed</span>
+            <input type="range" min="5" max="500" step="5" value={505 - speed} onChange={(e) => setSpeed(505 - parseInt(e.target.value))} />
+            <span>{Math.round((505 - speed)/50)}x</span>
+          </div>
+        </div>
+      </nav>
+
+      <aside className="info-panel stagger-2">
+        <div className="info-section">
+          <div className="info-title mono"><span>&lt;&gt;</span> Search Target</div>
+          <div className="flex gap-2">
+            <input 
+              type="number" 
+              value={target}
+              onChange={(e) => setTarget(parseInt(e.target.value) || 0)}
+              className="bg-bg-primary border border-border-accent text-text-primary px-3 py-2 font-mono w-full outline-none"
+            />
+          </div>
+        </div>
+
+        <div className="info-section">
+          <div className="info-title mono"><span>&lt;&gt;</span> Complexity</div>
+          <div className="complexity-grid mono">
+            <div className="comp-cell">
+              <div className="comp-label">Time (Avg)</div>
+              <div className="comp-value bad">{selectedAlgo.timeComplexity.average}</div>
+            </div>
+            <div className="comp-cell">
+              <div className="comp-label">Space</div>
+              <div className="comp-value good">{selectedAlgo.spaceComplexity}</div>
+            </div>
+          </div>
+        </div>
+
+        <div className="info-section">
+          <div className="info-title mono"><span>&lt;&gt;</span> Details</div>
+          <div className="mono text-xs text-text-secondary leading-relaxed p-2">
+            {selectedAlgo.description}
+          </div>
+        </div>
+      </aside>
+    </>
   );
 }

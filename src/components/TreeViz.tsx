@@ -1,7 +1,6 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { treeAlgorithms } from '../data/algorithms';
-import { Play, RotateCcw, Info, ChevronDown, Plus, TreePine } from 'lucide-react';
 
 interface TNode {
   value: number;
@@ -322,19 +321,22 @@ export default function TreeViz() {
 
   const positionedTree = positionTree(root, svgWidth);
 
-  const getNodeColor = (value: number): string => {
-    if (current === value) return '#ffe600';
-    if (visited.includes(value)) return '#39ff14';
-    return '#4d7cff';
+    const getNodeFill = (value: number) => {
+    if (current === value) return 'var(--accent-warm)';
+    if (visited.includes(value)) return 'var(--accent-cool-dim)';
+    return 'var(--bg-primary)';
+  };
+  const getNodeStroke = (value: number) => {
+    if (current === value) return 'var(--accent-warm)';
+    if (visited.includes(value)) return 'var(--accent-cool)';
+    return 'var(--border-accent)';
+  };
+  const getTextColor = (value: number) => {
+    if (current === value) return '#000';
+    if (visited.includes(value)) return 'var(--accent-cool)';
+    return 'var(--text-primary)';
   };
 
-  const getNodeGlow = (value: number): string => {
-    if (current === value) return '0 0 15px #ffe600, 0 0 30px #ffe600';
-    if (visited.includes(value)) return '0 0 8px #39ff14';
-    return '0 0 5px #4d7cff';
-  };
-
-  // Render tree edges and nodes
   const renderTree = (node: PositionedNode | null): React.ReactElement[] => {
     if (!node) return [];
     const elements: React.ReactElement[] = [];
@@ -345,7 +347,7 @@ export default function TreeViz() {
           key={`edge-${node.value}-${node.left.value}`}
           x1={node.x} y1={node.y}
           x2={node.left.x} y2={node.left.y}
-          stroke={visited.includes(node.value) && visited.includes(node.left.value) ? '#39ff1455' : '#2a2a5a'}
+          stroke={visited.includes(node.value) && visited.includes(node.left.value) ? 'var(--accent-cool)' : 'var(--border-accent)'}
           strokeWidth="2"
           style={{ transition: 'stroke 0.3s' }}
         />
@@ -358,7 +360,7 @@ export default function TreeViz() {
           key={`edge-${node.value}-${node.right.value}`}
           x1={node.x} y1={node.y}
           x2={node.right.x} y2={node.right.y}
-          stroke={visited.includes(node.value) && visited.includes(node.right.value) ? '#39ff1455' : '#2a2a5a'}
+          stroke={visited.includes(node.value) && visited.includes(node.right.value) ? 'var(--accent-cool)' : 'var(--border-accent)'}
           strokeWidth="2"
           style={{ transition: 'stroke 0.3s' }}
         />
@@ -368,26 +370,25 @@ export default function TreeViz() {
 
     elements.push(
       <g key={`node-${node.value}`}>
-        <motion.circle
-          cx={node.x}
-          cy={node.y}
-          r={18}
-          fill={getNodeColor(node.value)}
-          stroke="#0a0a1a"
+        <motion.rect
+          x={node.x - 20}
+          y={node.y - 20}
+          width="40"
+          height="40"
+          fill={getNodeFill(node.value)}
+          stroke={getNodeStroke(node.value)}
           strokeWidth="2"
-          style={{ filter: getNodeGlow(node.value) }}
-          animate={{ r: current === node.value ? 22 : 18 }}
+          animate={{ scale: current === node.value ? 1.1 : 1 }}
           transition={{ duration: 0.2 }}
         />
         <text
           x={node.x}
-          y={node.y + 1}
+          y={node.y + 4}
           textAnchor="middle"
-          dominantBaseline="middle"
-          fill="#0a0a1a"
-          fontSize="11"
-          fontWeight="bold"
+          fill={getTextColor(node.value)}
+          fontSize="12"
           fontFamily="monospace"
+          fontWeight="bold"
         >
           {node.value}
         </text>
@@ -397,7 +398,7 @@ export default function TreeViz() {
     return elements;
   };
 
-  const levelColors: Record<string, string> = {
+const levelColors: Record<string, string> = {
     beginner: 'text-neon-green',
     intermediate: 'text-neon-yellow',
     advanced: 'text-neon-red',
@@ -410,164 +411,120 @@ export default function TreeViz() {
   };
 
   return (
-    <div className="flex flex-col h-full">
-      {/* Controls */}
-      <div className="glass-card rounded-2xl p-4 mb-4 relative z-20 overflow-visible">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="relative isolate overflow-visible">
-            <button
-              onClick={() => setShowAlgoDropdown(!showAlgoDropdown)}
-              className="flex items-center gap-2 px-4 py-2.5 bg-bg-secondary rounded-xl border border-border-color hover:border-neon-cyan/50 transition-all text-sm font-medium"
-            >
-              <TreePine size={14} className="text-neon-cyan" />
-              <span className="text-neon-cyan">{selectedAlgo.name}</span>
-              <ChevronDown size={14} className="text-text-muted" />
-            </button>
-            {showAlgoDropdown && (
-              <div className="absolute top-full left-0 mt-2 z-[100] glass-card rounded-xl overflow-hidden min-w-[240px] border border-border-color shadow-2xl shadow-black/50">
-                {treeAlgorithms.map(algo => (
-                  <button
-                    key={algo.id}
-                    onClick={() => { setSelectedAlgo(algo); setShowAlgoDropdown(false); stopRef.current = true; setIsRunning(false); resetViz(); }}
-                    className={`w-full text-left px-4 py-2.5 text-sm hover:bg-bg-card-hover transition-colors flex items-center justify-between ${algo.id === selectedAlgo.id ? 'text-neon-cyan bg-neon-cyan/5' : 'text-text-primary'}`}
-                  >
-                    {algo.name}
-                    <span className={`text-[10px] px-1.5 py-0.5 rounded border ${levelBg[algo.level]} ${levelColors[algo.level]}`}>{algo.level}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Search Input */}
-          {selectedAlgo.id === 'bst-search' && (
-            <div className="flex items-center gap-2">
-              <span className="text-text-muted text-xs">Search:</span>
-              <input
-                type="number"
-                value={searchValue}
-                onChange={e => setSearchValue(e.target.value)}
-                disabled={isRunning}
-                className="w-20 px-3 py-2 bg-bg-primary rounded-lg border border-border-color text-neon-orange font-mono text-sm text-center focus:border-neon-orange/50 focus:outline-none disabled:opacity-50"
-                placeholder="50"
-              />
-            </div>
-          )}
-
-          {/* Insert Input */}
-          {selectedAlgo.id === 'bst-insert' && (
-            <div className="flex items-center gap-2">
-              <span className="text-text-muted text-xs">Insert:</span>
-              <input
-                type="number"
-                value={insertValue}
-                onChange={e => setInsertValue(e.target.value)}
-                disabled={isRunning}
-                className="w-20 px-3 py-2 bg-bg-primary rounded-lg border border-border-color text-neon-green font-mono text-sm text-center focus:border-neon-green/50 focus:outline-none disabled:opacity-50"
-                placeholder="42"
-              />
-            </div>
-          )}
-
-          {/* Speed */}
-          <div className="flex items-center gap-1.5">
-            {SPEED_OPTIONS.map(opt => (
-              <button
-                key={opt.value}
-                onClick={() => setSpeed(opt.value)}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all ${speed === opt.value ? 'bg-neon-purple/20 text-neon-purple border border-neon-purple/40' : 'bg-bg-secondary text-text-muted border border-border-color hover:text-text-primary'}`}
+    <>
+      <aside className="sidebar stagger-2">
+        <div className="sidebar-section">
+          <div className="section-title mono"><span>//</span> Algorithms</div>
+          <ul className="algo-list mono">
+            {treeAlgorithms.map((algo) => (
+              <li 
+                key={algo.id}
+                className={`algo-item ${selectedAlgo.id === algo.id ? 'active' : ''}`}
+                onClick={() => !isRunning && (setSelectedAlgo(algo), handleNewTree())}
               >
-                {opt.label}
-              </button>
+                {algo.name} <span className="algo-tag">{algo.timeComplexity.average}</span>
+              </li>
             ))}
+          </ul>
+        </div>
+        
+        <div className="sidebar-section" style={{ flex: 0.7 }}>
+          <div className="section-title mono"><span>//</span> Operations</div>
+          <div className="px-6 py-4 flex flex-col gap-3">
+             <div className="flex gap-2">
+                <input type="number" value={insertValue} onChange={e => setInsertValue(e.target.value)} placeholder="Val" className="bg-bg-primary border border-border-accent px-2 py-1 outline-none w-1/2 text-xs mono text-text-primary" />
+                <button onClick={handleInsert} disabled={isRunning} className="bg-border-accent hover:bg-text-muted text-text-primary transition-colors px-2 py-1 text-xs mono w-1/2">+ Node</button>
+             </div>
+             {selectedAlgo.id === 'bst-search' && (
+             <div className="flex gap-2 mt-2">
+                <input type="number" value={searchValue} onChange={e => setSearchValue(e.target.value)} placeholder="Target" className="bg-bg-primary border border-border-accent px-2 py-1 outline-none w-1/2 text-xs mono text-accent-warm" />
+                <div className="w-1/2 text-xs mono flex items-center text-text-muted">Search</div>
+             </div>
+             )}
+             <button onClick={handleNewTree} disabled={isRunning} className="border border-border-accent hover:bg-text-muted text-text-primary transition-colors px-2 py-1 text-xs mono mt-4 w-full">Generate New Tree</button>
           </div>
+        </div>
+      </aside>
 
-          <div className="flex-1" />
-
-          {/* Quick Insert (always visible) */}
-          {selectedAlgo.id !== 'bst-insert' && (
-            <div className="flex items-center gap-2">
-              <input
-                type="number"
-                value={insertValue}
-                onChange={e => setInsertValue(e.target.value)}
-                onKeyDown={e => e.key === 'Enter' && handleInsert()}
-                disabled={isRunning}
-                className="w-20 px-3 py-2 bg-bg-primary rounded-lg border border-border-color text-neon-green font-mono text-sm text-center focus:border-neon-green/50 focus:outline-none disabled:opacity-50"
-                placeholder="+ value"
-              />
-              <button onClick={handleInsert} disabled={isRunning || !insertValue} className="p-2 rounded-lg bg-neon-green/10 text-neon-green border border-neon-green/30 hover:bg-neon-green/20 transition-all disabled:opacity-50">
-                <Plus size={14} />
-              </button>
+      <main className="canvas-area stagger-3">
+        <div className="canvas-bg"></div>
+        <div className="canvas-header">
+          <div>
+            <div className="canvas-title space">{selectedAlgo.name}</div>
+            <div className="canvas-subtitle mono"><span>//</span> Tree Visualization</div>
+          </div>
+          <div className="metadata-blocks mono">
+            <div className="meta-block">
+              <div className="meta-label">Visited</div>
+              <div className="meta-value">{visited.length}</div>
             </div>
-          )}
-
-          <button onClick={handleNewTree} disabled={isRunning} className="p-2.5 rounded-xl bg-bg-secondary border border-border-color hover:border-neon-cyan/50 text-neon-cyan transition-all disabled:opacity-50">
-            <RotateCcw size={16} />
-          </button>
-          <button onClick={runAlgorithm} className={`p-2.5 rounded-xl transition-all ${isRunning ? 'bg-neon-orange/20 text-neon-orange border border-neon-orange/40' : 'bg-neon-green/20 text-neon-green border border-neon-green/40 hover:bg-neon-green/30'}`}>
-            {isRunning ? <RotateCcw size={16} /> : <Play size={16} />}
-          </button>
+            <div className="meta-block">
+              <div className="meta-label text-amber">Active</div>
+              <div className="meta-value text-amber">{current !== null ? current : '-'}</div>
+            </div>
+          </div>
         </div>
-      </div>
-
-      {/* Stats */}
-      <div className="flex items-center gap-6 mb-4 px-2 flex-wrap">
-        <div className="flex items-center gap-2 text-sm">
-          <div className="w-3 h-3 rounded-full bg-neon-yellow" />
-          <span className="text-text-muted">Current</span>
-        </div>
-        <div className="flex items-center gap-2 text-sm">
-          <div className="w-3 h-3 rounded-full bg-neon-green" />
-          <span className="text-text-muted">Visited</span>
-        </div>
-        <div className="flex items-center gap-2 text-sm">
-          <div className="w-3 h-3 rounded-full bg-neon-blue" />
-          <span className="text-text-muted">Unvisited</span>
-        </div>
-        <div className="flex-1" />
-        <div className="text-sm text-text-muted">
-          Nodes: <span className="text-neon-cyan font-mono font-bold">{getAllNodes(root).length}</span>
-        </div>
+        
         {result && (
-          <div className="text-xs text-neon-green font-medium max-w-lg truncate">{result}</div>
+          <div className="mx-6 mt-4 p-4 border text-center font-mono text-sm border-accent-warm text-accent-warm bg-accent-warm-dim whitespace-pre-wrap relative z-20">
+            {result}
+          </div>
         )}
-      </div>
 
-      {/* Tree Visualization */}
-      <div ref={containerRef} className="flex-1 glass-card rounded-2xl p-4 relative overflow-hidden min-h-[350px]">
-        <div className="absolute inset-0 opacity-5" style={{
-          backgroundImage: 'linear-gradient(rgba(77,124,255,0.3) 1px, transparent 1px), linear-gradient(90deg, rgba(77,124,255,0.3) 1px, transparent 1px)',
-          backgroundSize: '40px 40px'
-        }} />
+        <div className="visualization-container" ref={containerRef} style={{ padding: 0, alignItems: 'center' }}>
+          <svg className="w-full h-full relative z-10" viewBox={`0 0 ${svgWidth} 480`} preserveAspectRatio="xMidYMid meet" style={{ maxHeight: '60vh' }}>
+            {positionedTree ? renderTree(positionedTree) : (
+              <text x={svgWidth / 2} y={240} textAnchor="middle" fill="var(--text-muted)" fontSize="14" fontFamily="monospace">Empty tree — insert values to begin</text>
+            )}
+          </svg>
+        </div>
+      </main>
 
-        <svg className="w-full h-full relative z-10" viewBox={`0 0 ${svgWidth} 480`} preserveAspectRatio="xMidYMid meet">
-          {positionedTree ? renderTree(positionedTree) : (
-            <text x={svgWidth / 2} y={240} textAnchor="middle" fill="#6666aa" fontSize="16">Empty tree — insert values to begin</text>
-          )}
-        </svg>
-      </div>
+      <nav className="controls stagger-4">
+        <div className="control-btns">
+          <button className="ctrl-btn" onClick={handleNewTree}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+          </button>
+          <button className="ctrl-btn primary" onClick={runAlgorithm}>
+            {isRunning ? (
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinecap="square"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+            ) : (
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinecap="square"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            )}
+          </button>
+        </div>
+        
+        <div className="sliders mono">
+          <div className="slider-row">
+            <span>Speed</span>
+            <input type="range" min="5" max="600" step="5" value={605 - speed} onChange={(e) => setSpeed(605 - parseInt(e.target.value))} />
+            <span>{speed}ms</span>
+          </div>
+        </div>
+      </nav>
 
-      {/* Info Panel */}
-      <div className="glass-card rounded-2xl p-4 mt-4">
-        <div className="flex items-start gap-3">
-          <Info size={18} className="text-neon-cyan mt-0.5 flex-shrink-0" />
-          <div className="flex-1">
-            <h3 className="text-neon-cyan font-bold text-sm mb-1">{selectedAlgo.name}</h3>
-            <p className="text-text-secondary text-xs mb-3">{selectedAlgo.description}</p>
-            <div className="flex flex-wrap gap-3">
-              <div className="px-3 py-1.5 rounded-lg bg-bg-primary border border-border-color">
-                <span className="text-[10px] text-text-muted uppercase tracking-wider">Time</span>
-                <span className="text-neon-yellow font-mono text-xs ml-2">{selectedAlgo.timeComplexity.average}</span>
-              </div>
-              <div className="px-3 py-1.5 rounded-lg bg-bg-primary border border-border-color">
-                <span className="text-[10px] text-text-muted uppercase tracking-wider">Space</span>
-                <span className="text-neon-purple font-mono text-xs ml-2">{selectedAlgo.spaceComplexity}</span>
-              </div>
+      <aside className="info-panel stagger-2">
+        <div className="info-section">
+          <div className="info-title mono"><span>&lt;&gt;</span> Complexity</div>
+          <div className="complexity-grid mono">
+            <div className="comp-cell">
+              <div className="comp-label">Time (Avg)</div>
+              <div className="comp-value bad">{selectedAlgo.timeComplexity.average}</div>
+            </div>
+            <div className="comp-cell">
+              <div className="comp-label">Space</div>
+              <div className="comp-value good">{selectedAlgo.spaceComplexity}</div>
             </div>
           </div>
         </div>
-      </div>
-    </div>
+
+        <div className="info-section">
+          <div className="info-title mono"><span>&lt;&gt;</span> Details</div>
+          <div className="mono text-xs text-text-secondary leading-relaxed p-2">
+            {selectedAlgo.description}
+          </div>
+        </div>
+      </aside>
+    </>
   );
 }

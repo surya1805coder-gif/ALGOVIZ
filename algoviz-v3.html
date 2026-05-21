@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ALGO // VISUALIZER v3</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@300;400;500;600;700&display=swap');
+
+:root {
+  --bg-primary: #050505;
+  --bg-secondary: #0a0a0a;
+  --bg-tertiary: #111111;
+  --bg-panel: rgba(17, 17, 17, 0.75);
+  --border-primary: #1a1a1a;
+  --border-accent: #2a2a2a;
+  --text-primary: #e8e6e3;
+  --text-secondary: #8a8680;
+  --text-muted: #4a4744;
+  --accent-warm: #ffb800;
+  --accent-warm-dim: #ffb80033;
+  --accent-cool: #00d4aa;
+  --accent-cool-dim: #00d4aa33;
+  --accent-hot: #ff4757;
+  --accent-hot-dim: #ff475733;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background-color: var(--border-primary);
+  color: var(--text-primary);
+  font-family: 'Space Grotesk', sans-serif;
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* Film Grain */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+  opacity: 0.035;
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg-primary);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-accent);
+  border-radius: 0;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+.grid-layout {
+  display: grid;
+  height: 100vh;
+  grid-template-columns: 280px 1fr 320px;
+  grid-template-rows: 64px 1fr 80px;
+  grid-template-areas:
+    "header header header"
+    "sidebar canvas info"
+    "sidebar controls info";
+  gap: 1px;
+  background-color: var(--border-primary);
+}
+
+.grid-layout > * {
+  background-color: var(--bg-primary);
+}
+
+/* Typography Helpers */
+.mono { font-family: 'JetBrains Mono', monospace; }
+.space { font-family: 'Space Grotesk', sans-serif; }
+.text-amber { color: var(--accent-warm); }
+.text-teal { color: var(--accent-cool); }
+.text-red { color: var(--accent-hot); }
+
+/* Staggered entrance animation */
+@keyframes slideFade {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.stagger-1 { animation: slideFade 0.4s ease forwards 0.1s; opacity: 0; }
+.stagger-2 { animation: slideFade 0.4s ease forwards 0.2s; opacity: 0; }
+.stagger-3 { animation: slideFade 0.4s ease forwards 0.3s; opacity: 0; }
+.stagger-4 { animation: slideFade 0.4s ease forwards 0.4s; opacity: 0; }
+
+/* Header */
+header {
+  grid-area: header;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px;
+}
+
+.logo-group {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.logo-mark {
+  width: 32px;
+  height: 32px;
+  border: 1.5px solid var(--accent-warm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  font-weight: 700;
+  font-size: 16px;
+}
+.logo-mark::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 8px;
+  height: 8px;
+  background-color: var(--accent-warm);
+}
+
+.logo-text {
+  font-size: 18px;
+  letter-spacing: 1px;
+}
+.logo-text span {
+  font-weight: 300;
+  color: var(--text-secondary);
+}
+
+.nav-pills {
+  display: flex;
+  gap: 8px;
+}
+.nav-pill {
+  padding: 6px 16px;
+  border: 1px solid var(--border-primary);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.nav-pill:hover {
+  border-color: var(--border-accent);
+}
+.nav-pill.active {
+  border-color: var(--accent-warm);
+  color: var(--accent-warm);
+  background-color: var(--accent-warm-dim);
+}
+
+.status-indicator {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 10px;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+.status-dot {
+  width: 6px;
+  height: 6px;
+  background-color: var(--accent-cool);
+  border-radius: 50%;
+  box-shadow: 0 0 8px var(--accent-cool);
+  animation: pulse 2s infinite;
+}
+@keyframes pulse {
+  0% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.5; transform: scale(1.2); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+/* Sidebar */
+aside.sidebar {
+  grid-area: sidebar;
+  display: flex;
+  flex-direction: column;
+}
+
+.sidebar-section {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.sidebar-section:first-child {
+  border-bottom: 1px solid var(--border-primary);
+}
+
+.section-title {
+  font-size: 10px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  padding: 16px 24px 8px;
+}
+.section-title span {
+  color: var(--accent-warm);
+}
+
+.algo-list {
+  list-style: none;
+  overflow-y: auto;
+  flex: 1;
+}
+.algo-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 24px;
+  border-left: 2px solid transparent;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--text-primary);
+  transition: all 0.2s;
+}
+.algo-item:hover {
+  border-left-color: var(--border-accent);
+  background-color: var(--bg-tertiary);
+}
+.algo-item.active {
+  border-left-color: var(--accent-warm);
+  background-color: var(--accent-warm-dim);
+  color: var(--accent-warm);
+  font-weight: 500;
+}
+.algo-tag {
+  font-size: 9px;
+  padding: 2px 6px;
+  background: var(--border-accent);
+  color: var(--text-secondary);
+}
+.algo-item.active .algo-tag {
+  background: var(--accent-warm);
+  color: #000;
+}
+
+/* Canvas Area */
+main.canvas-area {
+  grid-area: canvas;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  background-color: var(--bg-secondary);
+  overflow: hidden;
+}
+
+.canvas-bg {
+  position: absolute;
+  inset: 0;
+  background-image: 
+    linear-gradient(var(--border-primary) 1px, transparent 1px),
+    linear-gradient(90deg, var(--border-primary) 1px, transparent 1px);
+  background-size: 40px 40px;
+  opacity: 0.3;
+  pointer-events: none;
+}
+
+.canvas-header {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  justify-content: space-between;
+  padding: 24px;
+  background: linear-gradient(to bottom, var(--bg-secondary) 0%, transparent 100%);
+}
+.canvas-title {
+  font-size: 24px;
+}
+.canvas-subtitle {
+  font-size: 11px;
+  color: var(--text-secondary);
+  margin-top: 4px;
+}
+.canvas-subtitle span {
+  color: var(--text-muted);
+}
+.metadata-blocks {
+  display: flex;
+  gap: 24px;
+  text-align: right;
+}
+.meta-block {
+  display: flex;
+  flex-direction: column;
+}
+.meta-label {
+  font-size: 9px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.meta-value {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.visualization-container {
+  flex: 1;
+  position: relative;
+  z-index: 10;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 3px;
+  padding: 24px;
+  padding-bottom: 0;
+}
+
+.viz-bar {
+  flex: 1;
+  max-width: 40px;
+  background-color: var(--border-accent);
+  border-top: 2px solid var(--text-muted);
+  position: relative;
+  transition: background-color 0.2s, border-color 0.2s, box-shadow 0.2s;
+  cursor: crosshair;
+}
+.viz-bar::after {
+  content: attr(data-value);
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  color: var(--text-primary);
+  opacity: 0;
+  transition: opacity 0.2s;
+  pointer-events: none;
+}
+.viz-bar:hover::after {
+  opacity: 1;
+}
+
+.viz-bar.compare {
+  background-color: var(--accent-warm);
+  border-top-color: var(--accent-warm);
+  box-shadow: 0 0 20px var(--accent-warm-dim);
+}
+.viz-bar.swap {
+  background-color: var(--accent-hot);
+  border-top-color: var(--accent-hot);
+  box-shadow: 0 0 20px var(--accent-hot-dim);
+}
+.viz-bar.sorted {
+  background-color: var(--accent-cool);
+  border-top-color: var(--accent-cool);
+}
+
+/* Controls */
+nav.controls {
+  grid-area: controls;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 24px;
+  border-top: 1px solid var(--border-primary);
+}
+
+.control-btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ctrl-btn {
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--border-accent);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ctrl-btn::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-color: var(--accent-warm);
+  transform: translateY(100%);
+  transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  z-index: 0;
+}
+.ctrl-btn:hover::before {
+  transform: translateY(0);
+}
+.ctrl-btn svg {
+  position: relative;
+  z-index: 1;
+  transition: stroke 0.2s, fill 0.2s;
+}
+.ctrl-btn:hover svg {
+  stroke: #000;
+}
+
+.ctrl-btn.primary {
+  width: 56px;
+  height: 56px;
+  background-color: var(--accent-warm);
+  border-color: var(--accent-warm);
+  color: #000;
+}
+.ctrl-btn.primary svg {
+  stroke: #000;
+  fill: #000;
+}
+.ctrl-btn.primary::before {
+  background-color: var(--text-primary);
+}
+
+.sliders {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 200px;
+}
+.slider-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  text-transform: uppercase;
+}
+.slider-row input[type=range] {
+  -webkit-appearance: none;
+  width: 120px;
+  background: transparent;
+}
+.slider-row input[type=range]::-webkit-slider-runnable-track {
+  width: 100%;
+  height: 2px;
+  background: var(--border-accent);
+}
+.slider-row input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  height: 12px;
+  width: 12px;
+  background: var(--accent-warm);
+  border: 2px solid #000;
+  border-radius: 0;
+  margin-top: -5px;
+  cursor: pointer;
+  transition: transform 0.1s;
+}
+.slider-row input[type=range]::-webkit-slider-thumb:hover {
+  transform: scale(1.3);
+}
+
+/* Info Panel */
+aside.info-panel {
+  grid-area: info;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-panel);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+.info-section {
+  padding: 24px;
+  border-bottom: 1px solid var(--border-primary);
+}
+.info-section:last-child {
+  border-bottom: none;
+}
+.info-title {
+  font-size: 10px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  margin-bottom: 16px;
+}
+.info-title span {
+  color: var(--accent-cool);
+}
+
+.complexity-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px;
+  background-color: var(--border-primary);
+  border: 1px solid var(--border-primary);
+}
+.comp-cell {
+  background-color: var(--bg-primary);
+  padding: 12px 8px;
+  text-align: center;
+  font-size: 11px;
+}
+.comp-label {
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+.comp-value {
+  font-weight: 700;
+  font-size: 14px;
+}
+.comp-value.good { color: var(--accent-cool); }
+.comp-value.bad { color: var(--accent-hot); }
+
+.pseudocode {
+  background-color: var(--bg-primary);
+  border: 1px solid var(--border-primary);
+  padding: 16px 0;
+  font-size: 11px;
+  line-height: 1.6;
+  position: relative;
+}
+.code-line {
+  padding-left: 16px;
+  border-left: 2px solid transparent;
+  position: relative;
+}
+.code-line::before {
+  content: attr(data-line);
+  position: absolute;
+  left: 8px;
+  color: var(--text-muted);
+  font-size: 10px;
+}
+.code-line.active {
+  color: var(--accent-warm);
+  border-left-color: var(--accent-warm);
+  background-color: var(--accent-warm-dim);
+  padding-left: 20px;
+}
+.kw { color: var(--accent-hot); }
+.fn { color: var(--accent-cool); }
+.cm { color: var(--text-muted); }
+
+.legend {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.legend-color {
+  width: 16px;
+  height: 16px;
+}
+.lc-default { background: var(--border-accent); border-top: 2px solid var(--text-muted); }
+.lc-compare { background: var(--accent-warm); }
+.lc-swap { background: var(--accent-hot); }
+.lc-sorted { background: var(--accent-cool); }
+
+/* Responsive */
+@media (max-width: 900px) {
+  .grid-layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto 400px auto auto;
+    grid-template-areas:
+      "header"
+      "sidebar"
+      "canvas"
+      "controls"
+      "info";
+    height: auto;
+    overflow-y: auto;
+  }
+  body { overflow: auto; }
+  aside.sidebar, aside.info-panel {
+    max-height: 300px;
+    overflow-y: auto;
+  }
+}
+</style>
+</head>
+<body>
+
+<div class="grid-layout">
+  <!-- Header -->
+  <header class="stagger-1">
+    <div class="logo-group">
+      <div class="logo-mark mono">A</div>
+      <div class="logo-text space"><b>ALGO</b><span>//VISUALIZER</span></div>
+    </div>
+    <div class="nav-pills mono">
+      <button class="nav-pill active">Sorting</button>
+      <button class="nav-pill">Searching</button>
+      <button class="nav-pill">Graphs</button>
+    </div>
+    <div class="status-indicator mono">
+      <div class="status-dot"></div>
+      System Ready
+    </div>
+  </header>
+
+  <!-- Sidebar -->
+  <aside class="sidebar stagger-2">
+    <div class="sidebar-section">
+      <div class="section-title mono"><span>//</span> Algorithms</div>
+      <ul class="algo-list mono">
+        <li class="algo-item active">Bubble Sort <span class="algo-tag">O(n²)</span></li>
+        <li class="algo-item">Selection Sort <span class="algo-tag">O(n²)</span></li>
+        <li class="algo-item">Insertion Sort <span class="algo-tag">O(n²)</span></li>
+        <li class="algo-item">Merge Sort <span class="algo-tag">O(n log n)</span></li>
+        <li class="algo-item">Quick Sort <span class="algo-tag">O(n log n)</span></li>
+        <li class="algo-item">Heap Sort <span class="algo-tag">O(n log n)</span></li>
+        <li class="algo-item">Counting Sort <span class="algo-tag">O(n+k)</span></li>
+        <li class="algo-item">Radix Sort <span class="algo-tag">O(nk)</span></li>
+      </ul>
+    </div>
+    <div class="sidebar-section" style="flex: 0.7;">
+      <div class="section-title mono"><span>//</span> Data Structure</div>
+      <ul class="algo-list mono">
+        <li class="algo-item active">Array <span class="algo-tag">Static</span></li>
+        <li class="algo-item">Linked List <span class="algo-tag">Dynamic</span></li>
+        <li class="algo-item">Stack <span class="algo-tag">LIFO</span></li>
+        <li class="algo-item">Queue <span class="algo-tag">FIFO</span></li>
+      </ul>
+    </div>
+  </aside>
+
+  <!-- Canvas -->
+  <main class="canvas-area stagger-3">
+    <div class="canvas-bg"></div>
+    <div class="canvas-header">
+      <div>
+        <div class="canvas-title space">Bubble <span class="text-amber">Sort</span></div>
+        <div class="canvas-subtitle mono"><span>//</span> Simple comparison-based sorting algorithm.</div>
+      </div>
+      <div class="metadata-blocks mono">
+        <div class="meta-block">
+          <div class="meta-label">Comparisons</div>
+          <div class="meta-value" id="stat-comp">0</div>
+        </div>
+        <div class="meta-block">
+          <div class="meta-label text-amber">Swaps</div>
+          <div class="meta-value text-amber" id="stat-swaps">0</div>
+        </div>
+        <div class="meta-block">
+          <div class="meta-label">Time</div>
+          <div class="meta-value">00:00</div>
+        </div>
+      </div>
+    </div>
+    <div class="visualization-container" id="viz-container">
+      <!-- Bars generated by JS -->
+    </div>
+  </main>
+
+  <!-- Controls -->
+  <nav class="controls stagger-4">
+    <div class="control-btns">
+      <button class="ctrl-btn" id="btn-reset">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+      </button>
+      <button class="ctrl-btn">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="m15 18-6-6 6-6"/></svg>
+      </button>
+      <button class="ctrl-btn primary" id="btn-play">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="square"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+      </button>
+      <button class="ctrl-btn">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="m9 18 6-6-6-6"/></svg>
+      </button>
+    </div>
+    
+    <div class="sliders mono">
+      <div class="slider-row">
+        <span>Array Size</span>
+        <input type="range" min="5" max="100" value="50" id="size-slider">
+        <span id="size-val">50</span>
+      </div>
+      <div class="slider-row">
+        <span>Speed</span>
+        <input type="range" min="1" max="10" value="5" id="speed-slider">
+        <span id="speed-val">5x</span>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Info Panel -->
+  <aside class="info-panel stagger-2">
+    <div class="info-section">
+      <div class="info-title mono"><span>&lt;&gt;</span> Complexity Analysis</div>
+      <div class="complexity-grid mono">
+        <div class="comp-cell">
+          <div class="comp-label">Time (Best)</div>
+          <div class="comp-value good">O(n)</div>
+        </div>
+        <div class="comp-cell">
+          <div class="comp-label">Time (Avg)</div>
+          <div class="comp-value bad">O(n²)</div>
+        </div>
+        <div class="comp-cell">
+          <div class="comp-label">Time (Worst)</div>
+          <div class="comp-value bad">O(n²)</div>
+        </div>
+        <div class="comp-cell">
+          <div class="comp-label">Space</div>
+          <div class="comp-value good">O(1)</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="info-section">
+      <div class="info-title mono"><span>&lt;&gt;</span> Pseudocode</div>
+      <div class="pseudocode mono">
+        <div class="code-line" data-line="1"><span class="kw">procedure</span> <span class="fn">bubbleSort</span>(A : list of sortable items)</div>
+        <div class="code-line" data-line="2">  n = length(A)</div>
+        <div class="code-line" data-line="3">  <span class="kw">repeat</span></div>
+        <div class="code-line" data-line="4">    swapped = false</div>
+        <div class="code-line active" data-line="5">    <span class="kw">for</span> i = 1 <span class="kw">to</span> n-1 <span class="kw">inclusive do</span></div>
+        <div class="code-line" data-line="6">      <span class="kw">if</span> A[i-1] > A[i] <span class="kw">then</span></div>
+        <div class="code-line" data-line="7">        <span class="fn">swap</span>(A[i-1], A[i])</div>
+        <div class="code-line" data-line="8">        swapped = true</div>
+        <div class="code-line" data-line="9">      <span class="kw">end if</span></div>
+        <div class="code-line" data-line="10">    <span class="kw">end for</span></div>
+        <div class="code-line" data-line="11">    n = n - 1</div>
+        <div class="code-line" data-line="12">  <span class="kw">until</span> not swapped</div>
+        <div class="code-line" data-line="13"><span class="kw">end procedure</span></div>
+      </div>
+    </div>
+
+    <div class="info-section">
+      <div class="info-title mono"><span>&lt;&gt;</span> Color Legend</div>
+      <div class="legend mono">
+        <div class="legend-item"><div class="legend-color lc-default"></div> Default / Unsorted</div>
+        <div class="legend-item"><div class="legend-color lc-compare"></div> Comparing</div>
+        <div class="legend-item"><div class="legend-color lc-swap"></div> Swapping</div>
+        <div class="legend-item"><div class="legend-color lc-sorted"></div> Sorted</div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script>
+// Logic
+const container = document.getElementById('viz-container');
+const sizeSlider = document.getElementById('size-slider');
+const speedSlider = document.getElementById('speed-slider');
+const sizeVal = document.getElementById('size-val');
+const speedVal = document.getElementById('speed-val');
+const statComp = document.getElementById('stat-comp');
+const statSwaps = document.getElementById('stat-swaps');
+const btnReset = document.getElementById('btn-reset');
+const btnPlay = document.getElementById('btn-play');
+
+let bars = [];
+let arraySize = parseInt(sizeSlider.value);
+let animationTimer = null;
+let isPlaying = true; // Auto-play demo
+
+function createBars(num) {
+  container.innerHTML = '';
+  bars = [];
+  for(let i = 0; i < num; i++) {
+    const val = Math.floor(Math.random() * 90) + 10;
+    const bar = document.createElement('div');
+    bar.className = 'viz-bar';
+    bar.style.height = `${val}%`;
+    bar.setAttribute('data-value', val);
+    container.appendChild(bar);
+    bars.push(bar);
+  }
+}
+
+// Initial generation
+createBars(arraySize);
+
+sizeSlider.addEventListener('input', (e) => {
+  arraySize = parseInt(e.target.value);
+  sizeVal.textContent = arraySize;
+  clearInterval(animationTimer);
+  createBars(arraySize);
+  if(isPlaying) startDemoLoop();
+});
+
+speedSlider.addEventListener('input', (e) => {
+  speedVal.textContent = e.target.value + 'x';
+});
+
+btnReset.addEventListener('click', () => {
+  clearInterval(animationTimer);
+  createBars(arraySize);
+  statComp.textContent = '0';
+  statSwaps.textContent = '0';
+  if(isPlaying) startDemoLoop();
+});
+
+btnPlay.addEventListener('click', () => {
+  if (isPlaying) {
+    clearInterval(animationTimer);
+    isPlaying = false;
+  } else {
+    startDemoLoop();
+    isPlaying = true;
+  }
+});
+
+// Demo Animation loop
+function startDemoLoop() {
+  clearInterval(animationTimer);
+  let currentIndex = 0;
+  let comps = 0;
+  let swaps = 0;
+
+  animationTimer = setInterval(() => {
+    if (bars.length === 0) return;
+    
+    // Clear previous states
+    bars.forEach(b => {
+      b.classList.remove('compare', 'swap', 'sorted');
+    });
+
+    const curr = currentIndex % bars.length;
+    const next = (currentIndex + 1) % bars.length;
+    const prev = (currentIndex - 1 + bars.length) % bars.length;
+
+    bars[curr].classList.add('compare');
+    bars[next].classList.add('swap');
+    bars[prev].classList.add('sorted');
+
+    comps++;
+    if (comps % 2 === 0) swaps++;
+    
+    statComp.textContent = comps;
+    statSwaps.textContent = swaps;
+
+    currentIndex++;
+  }, 800);
+}
+
+// Wait 1 second before starting demo
+setTimeout(() => {
+  if (isPlaying) startDemoLoop();
+}, 1000);
+
+</script>
+</body>
+</html>
